@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cắt Hình Nền Đa Màn Hình - Wallpaper Cutter Online</title>
+    <meta name="description" content="Công cụ cắt hình nền đa màn hình online miễn phí. Tùy chỉnh kích thước, vị trí cho từng màn hình. Hỗ trợ màn hình dọc, ngang.">
+    <meta name="keywords" content="cắt hình nền, wallpaper cutter, dual monitor wallpaper, multi monitor wallpaper, hình nền đa màn hình, cắt ảnh online, crop wallpaper">
+    <meta name="robots" content="index, follow">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Cắt Hình Nền Đa Màn Hình - Wallpaper Cutter Online">
+    <meta property="og:description" content="Công cụ cắt hình nền đa màn hình online miễn phí. Tùy chỉnh kích thước, vị trí cho từng màn hình.">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:title" content="Cắt Hình Nền Đa Màn Hình - Wallpaper Cutter Online">
+    <meta property="twitter:description" content="Công cụ cắt hình nền đa màn hình online miễn phí. Tùy chỉnh kích thước, vị trí cho từng màn hình.">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+        }
+    </script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        :root {
+            --bg-body: #f7fafc;
+            --text-body: #2d3748;
+            --input-bg: #edf2f7;
+            --input-border: #cbd5e0;
+            --input-text: #2d3748;
+            --canvas-grid: #cbd5e0;
+        }
+
+        .dark {
+            --bg-body: #1a1b1e;
+            --text-body: #e2e8f0;
+            --input-bg: #2d3748;
+            --input-border: #4a5568;
+            --input-text: white;
+            --canvas-grid: #2d3748;
+        }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-body);
+            overflow: hidden;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #2d3748;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #4a5568;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #718096;
+        }
+
+        .canvas-container {
+            background-image:
+                linear-gradient(45deg, var(--canvas-grid) 25%, transparent 25%),
+                linear-gradient(-45deg, var(--canvas-grid) 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, var(--canvas-grid) 75%),
+                linear-gradient(-45deg, transparent 75%, var(--canvas-grid) 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            cursor: grab;
+            overflow: hidden;
+            position: relative;
+            touch-action: none;
+        }
+
+        .canvas-container:active {
+            cursor: grabbing;
+        }
+
+        .monitor-frame {
+            position: absolute;
+            border: 2px solid #48bb78;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(255, 255, 255, 0.7);
+            font-weight: bold;
+            text-shadow: 0 0 5px black;
+            z-index: 10;
+        }
+
+        /* World Container: Holds everything that moves together */
+        #world {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            overflow: visible;
+            will-change: transform;
+        }
+
+        /* Image Layer */
+        #img-layer {
+            position: absolute;
+            transform-origin: 0 0;
+            user-select: none;
+            will-change: transform;
+        }
+
+        #spotlight-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        input[type="number"] {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            color: var(--input-text);
+            padding: 4px 8px;
+            border-radius: 4px;
+            width: 100%;
+        }
+    </style>
+</head>
+
+<body class="h-screen flex flex-col md:flex-row">
+
+    <!-- Sidebar Controls -->
+    <aside
+        class="w-full md:w-80 bg-white dark:bg-gray-800 p-4 flex flex-col gap-4 border-r border-gray-200 dark:border-gray-700 overflow-y-auto z-20 shadow-xl">
+        <div class="flex justify-between items-center mb-2">
+            <h1 class="text-xl font-bold text-green-600 dark:text-green-400"><i
+                    class="fa-solid fa-scissors mr-2"></i>Wallpaper Cutter</h1>
+            <button id="themeToggle" aria-label="Toggle Theme"
+                class="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors">
+                <i class="fa-solid fa-moon dark:hidden"></i>
+                <i class="fa-solid fa-sun hidden dark:inline"></i>
+            </button>
+        </div>
+
+        <!-- Upload -->
+        <h2 class=" text-lg font-bold text-gray-700 dark:text-gray-300 mt-2 ">1. Chọn ảnh gốc (Lớn)</>
+            <div class="bg-gray-100 dark:bg-gray-700 p-3 rounded-lg">
+                <input type="file" id="uploadInput" accept="image/*" class="block w-full text-sm text-gray-600 dark:text-gray-400
+                file:mr-4 file:py-2 file:px-4
+                file:rounded-full file:border-0
+                file:text-sm file:font-semibold
+                file:bg-green-600 file:text-white
+                hover:file:bg-green-700 cursor-pointer
+            " />
+            </div>
+
+            <!-- moniter config -->
+            <h2 class="text-lg font-bold text-gray-700 dark:text-gray-300 mt-2">2. Cấu hình Màn hình</h2>
+
+            <div id="monitorConfigs" class="space-y-4">
+
+                <!-- Monitor 1 Config -->
+                <div class="bg-gray-100 dark:bg-gray-700 p-3 rounded-lg space-y-2">
+                    <div class="flex justify-between items-center">
+                        <label class="text-sm font-semibold text-blue-500 dark:text-blue-300">Màn hình 1
+                            (Chính/Ngang)</label>
+                        <i class="fa-solid fa-desktop text-gray-600 dark:text-gray-400"></i>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-xs text-gray-600 dark:text-gray-400">Rộng (px)</label>
+                            <input type="number" id="m1W" value="1920">
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-600 dark:text-gray-400">Cao (px)</label>
+                            <input type="number" id="m1H" value="1080">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- button add monitor -->
+                <button id="addMonitorBtn"
+                    class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-plus"></i> Thêm Màn hình
+                </button>
+
+            </div>
+
+
+            <!-- Download Actions -->
+            <div class="mt-auto space-y-2 pt-4 border-t border-gray-200 dark:border-gray-700">
+                <button onclick="downloadMonitor()"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-download"></i> Tải ảnh
+                </button>
+            </div>
+    </aside>
+
+    <!-- Main Preview Area -->
+    <main class="flex-1 relative bg-gray-200 dark:bg-gray-900 flex flex-col">
+        <div
+            class="absolute top-4 left-4 z-30 bg-white/50 dark:bg-black/50 px-3 py-1 rounded text-sm pointer-events-none text-gray-800 dark:text-gray-300">
+            Preview
+        </div>
+
+        <div class="absolute top-4 right-4 flex flex-col 
+        w-[45px]
+         z-30 gap-2 p-2 bg-white/50 dark:bg-black/50 rounded">
+            <!-- zoom and center button -->
+            <button onclick="resetView()" aria-label="Reset View">
+                <i class="fa-solid fa-crosshairs"></i>
+            </button>
+
+            <button id="zoomin" aria-label="Zoom In">
+                <i class="fa-solid fa-magnifying-glass-plus"></i>
+            </button>
+
+            <button id="zoomout" aria-label="Zoom Out">
+                <i class="fa-solid fa-magnifying-glass-minus"></i>
+            </button>
+
+            <input type="range" id="zoomRange" min="0.05" max="2" step="0.01" value="0.5"
+                class="w-full accent-green-500 hidden">
+                <span class="text-xs text-center w-full"
+                    id="zoomVal">50%</span>
+        </div>
+
+
+
+        <svg id="spotlight-svg" width="100%" height="100%">
+            <defs>
+                <mask id="monitor-mask" mask-type="luminance">
+                    <rect width="100%" height="100%" fill="white" />
+
+                    <g id="holes-group">
+                        <!-- Monitor holes will be added here dynamically -->
+                    </g>
+                </mask>
+            </defs>
+            <rect width="100%" height="100%" fill="rgba(0, 0, 0, 0.6)" mask="url(#monitor-mask)" />
+
+        </svg>
+
+        <!-- The Stage -->
+        <div id="stage" class="canvas-container w-full h-full relative" oncontextmenu="return false;">
+            <img id="sourceImage" src="" alt="Source Wallpaper" style="display: none;">
+
+            <!-- World Container (Camera View) -->
+            <div id="world">
+                <!-- Image Layer -->
+                <div id="img-layer"></div>
+
+                <!-- Monitors relative to World Center -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Hidden Canvas for Processing -->
+    <canvas id="processCanvas" style="display: none;"></canvas>
+
+    <script src="main.js"></script>
+</body>
+
+</html>
